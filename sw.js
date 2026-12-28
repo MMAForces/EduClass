@@ -1,8 +1,8 @@
 /* EduClass — service worker: aset statis cache-dulu + segarkan di latar; navigasi jaringan-dulu dengan cadangan offline.
  * API Google Apps Script TIDAK PERNAH di-cache. Naikkan VERSI setiap rilis. */
-var VERSI = 'educlass-v1.0.1';
-var ASET = ['./', './privacy/', './index.html', './manifest.json', './css/gaya.css?v=1.0.0', './js/config.js?v=1.0.0', './js/i18n.js?v=1.0.1', './js/inti.js?v=1.0.0', './js/demo.js?v=1.0.0',
-  './js/halaman-masuk.js?v=1.0.1', './js/halaman-dashboard.js?v=1.0.0', './js/halaman-belajar.js?v=1.0.0', './js/halaman-asesmen.js?v=1.0.0', './js/halaman-ujian.js?v=1.0.0', './js/halaman-siswa.js?v=1.0.0',
+var VERSI = 'educlass-v1.0.2';
+var ASET = ['./', './privacy/', './index.html', './manifest.json', './css/gaya.css?v=1.0.0', './js/config.js?v=1.0.0', './js/i18n.js?v=1.0.2', './js/inti.js?v=1.0.0', './js/demo.js?v=1.0.0',
+  './js/halaman-masuk.js?v=1.0.2', './js/halaman-dashboard.js?v=1.0.0', './js/halaman-belajar.js?v=1.0.0', './js/halaman-asesmen.js?v=1.0.0', './js/halaman-ujian.js?v=1.0.0', './js/halaman-siswa.js?v=1.0.0',
   './js/halaman-peringkat.js?v=1.0.0', './js/halaman-keuangan.js?v=1.0.0', './js/halaman-komunikasi.js?v=1.0.0', './js/halaman-admin.js?v=1.0.0', './ikon/icon-192.png', './ikon/icon-512.png', './ikon/favicon.svg'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(VERSI).then(function (c) { return c.addAll(ASET); }).catch(function () { })); self.skipWaiting(); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (k) { return Promise.all(k.filter(function (x) { return x !== VERSI; }).map(function (x) { return caches.delete(x); })); })); self.clients.claim(); });

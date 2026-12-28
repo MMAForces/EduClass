@@ -1,4 +1,31 @@
 /* EduClass — halaman masuk (email+sandi, Google, akses darurat, peran demo) & verifikasi kwitansi publik */
+
+/* Login Google dengan pindah halaman penuh (OpenID Connect), tanpa popup, sehingga tidak kena pemblokir popup/iklan.
+ * ID token kembali di fragmen URL, langsung dihapus dari address bar, lalu diverifikasi di server (auth.google). */
+var GoogleMasuk = {
+  token: '', gagal: false,
+  alamatBalik: function () { return (location.origin + location.pathname).replace(/(index\.html)?\/?$/, ''); },
+  mulai: function (clientId) {
+    var acak = function () { return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); };
+    var state = acak(), nonce = acak();
+    sessionStorage.setItem('ec_oauth', JSON.stringify({ state: state, nonce: nonce }));
+    location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: clientId, redirect_uri: this.alamatBalik(), response_type: 'id_token', scope: 'openid email profile', state: state, nonce: nonce, prompt: 'select_account', hl: I18N.bahasa }));
+  },
+  tangkap: function () {
+    if (!/^#(.*&)?(id_token|error)=/.test(location.hash)) return;
+    var p = new URLSearchParams(location.hash.slice(1)), simpan = null;
+    try { simpan = JSON.parse(sessionStorage.getItem('ec_oauth') || 'null'); } catch (e) { }
+    sessionStorage.removeItem('ec_oauth');
+    history.replaceState(null, '', location.pathname + location.search + '#/masuk');
+    try {
+      var tk = p.get('id_token'), isi = JSON.parse(atob(tk.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      if (!simpan || p.get('state') !== simpan.state || isi.nonce !== simpan.nonce) throw new Error('state');
+      this.token = tk;
+    } catch (e) { this.gagal = true; }
+  }
+};
+GoogleMasuk.tangkap();
+
 Router.daftar('masuk', { judul: 'Masuk', publik: true, render: function (ctx) {
   document.body.classList.add('titik'); document.body.classList.remove('mode-ujian'); Shell.terpasang = false;
   var app = document.getElementById('app');
@@ -18,7 +45,7 @@ Router.daftar('masuk', { judul: 'Masuk', publik: true, render: function (ctx) {
       '<div class="isian"><label for="f_sandi">' + t('Kata sandi') + ' *</label><div class="input-sandi"><input id="f_sandi" name="sandi" type="password" required autocomplete="current-password" placeholder="••••••••"><button type="button" data-lihat aria-label="' + t('Tampilkan sandi') + '">' + ikon('mata') + '</button></div></div>' +
       '<div class="baris-tbl" style="justify-content:space-between"><label class="centang"><input type="checkbox" name="ingat"> ' + t('Ingat saya') + '</label><button type="button" class="tautan" data-lupa>' + t('Lupa password?') + '</button></div>' +
       '<button class="tbl utama penuh" type="submit">' + t('Masuk / Login') + '</button></form>' +
-      '<div class="pemisah">' + t('ATAU') + '</div><div id="g-btn" style="display:grid;justify-items:center;min-height:44px">' + (cfg.googleClientId ? '' : '<button class="tbl penuh" type="button" disabled>' + ikon('google') + t('Login with Google') + '</button><small class="redup">' + t(MODE_DEMO ? 'Login Google aktif setelah backend terpasang.' : 'Login Google belum diaktifkan admin.') + '</small>') + '</div>' +
+      '<div class="pemisah">' + t('ATAU') + '</div><div id="g-btn" style="display:grid;justify-items:center;min-height:44px">' + (cfg.googleClientId ? '<button class="tbl penuh" type="button" data-google>' + ikon('google') + t('Login dengan Google') + '</button>' : '<button class="tbl penuh" type="button" disabled>' + ikon('google') + t('Login with Google') + '</button><small class="redup">' + t(MODE_DEMO ? 'Login Google aktif setelah backend terpasang.' : 'Login Google belum diaktifkan admin.') + '</small>') + '</div>' +
       '<p class="redup kecil-teks" style="text-align:center">' + t('Masuk sebagai Admin, Tutor, Siswa, atau Orang Tua') + '</p>' +
       '<div class="baris-tbl" style="justify-content:center"><button class="chip" type="button" data-bahasa>' + ikon('bola', 'k') + (I18N.bahasa === 'en' ? 'Bahasa Indonesia' : 'English') + '</button>' +
       (MODE_DEMO && POLA_GAS.test(CFG.GAS_API_URL || '') ? '<button class="chip" type="button" data-demo="0">' + t('Keluar mode demo') + '</button>' : !MODE_DEMO ? '<button class="chip" type="button" data-demo="1">' + t('Coba mode demo') + '</button>' : '') + '</div><p class="kecil-teks" style="text-align:center"><a class="tautan" href="./privacy/">' + t('Kebijakan Privasi') + '</a></p></section></div></div>';
@@ -35,13 +62,15 @@ Router.daftar('masuk', { judul: 'Masuk', publik: true, render: function (ctx) {
       tombolSibuk(btn, true);
       Sesi.masuk('auth.login', { email: d.email, sandi: d.sandi }, d.ingat).then(function () { tombolSibuk(btn, false); Toast.tampil(t('Selamat datang') + ', ' + Sesi.boot.me.nama + '!', 'sukses'); selesai(); }, function (er) { tombolSibuk(btn, false); if (er.fields) tampilGalat(f, er.fields); Toast.tampil(t(er.message), 'galat'); });
     };
-    if (cfg.googleClientId) {
-      var pasangGoogle = function () {
-        window.google.accounts.id.initialize({ client_id: cfg.googleClientId, callback: function (r) { Sesi.masuk('auth.google', { credential: r.credential }, true).then(function () { selesai(); }, function (er) { Toast.tampil(t(er.message), 'galat'); }); } });
-        window.google.accounts.id.renderButton($('#g-btn', app), { theme: 'outline', size: 'large', text: 'signin_with', shape: 'rectangular', width: 300, locale: I18N.bahasa });
-      };
-      if (window.google && window.google.accounts) pasangGoogle(); else { var s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = pasangGoogle; s.onerror = function () { $('#g-btn', app).innerHTML = '<small class="redup">' + t('Gagal memuat Login Google.') + '</small>'; }; document.head.appendChild(s); }
+    var tg = $('[data-google]', app);
+    if (tg) {
+      tg.onclick = function () { tombolSibuk(tg, true); GoogleMasuk.mulai(cfg.googleClientId); };
+      if (GoogleMasuk.token) {
+        var kredensial = GoogleMasuk.token; GoogleMasuk.token = ''; tombolSibuk(tg, true);
+        Sesi.masuk('auth.google', { credential: kredensial }, true).then(function () { Toast.tampil(t('Selamat datang') + ', ' + Sesi.boot.me.nama + '!', 'sukses'); selesai(); }, function (er) { tombolSibuk(tg, false); Toast.tampil(t(er.message), 'galat'); });
+      }
     }
+    if (GoogleMasuk.gagal) { GoogleMasuk.gagal = false; Toast.tampil(t('Login Google dibatalkan atau gagal. Silakan coba lagi.'), 'galat'); }
     ctx.el.innerHTML = ''; ctx.basi = function () { return true; };
   });
 } });
